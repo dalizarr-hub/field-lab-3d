@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Field Lab 3D</title>
+</head>
+<body>
+  <h1>Field Lab 3D: Electric Field Explorer</h1>
+
+  <p>
+    <label for="field-mode">Field model</label>
+    <select id="field-mode">
+      <option value="point">Point charge</option>
+      <option value="dipole">Dipole</option>
+      <option value="two">Two charges</option>
+    </select>
+  </p>
+
+  <p>
+    <label for="charge">Charge (nC)</label>
+    <input id="charge" type="range" min="-3" max="3" step="0.1" value="1">
+    <output id="charge-value" for="charge">1</output>
+  </p>
+
+  <p id="right-charge-controls" hidden>
+    <label for="charge-2">Right charge (nC)</label>
+    <input id="charge-2" type="range" min="-3" max="3" step="0.1" value="-1">
+    <output id="charge-2-value" for="charge-2">-1</output>
+  </p>
+
+  <p>
+    <label for="probe-x">Probe position x (m)</label>
+    <input id="probe-x" type="range" min="-2.5" max="2.5" step="0.05" value="1">
+    <output id="probe-x-value" for="probe-x">1.00</output>
+  </p>
+
+  <p>Electric field at probe: <output id="probe-field"></output></p>
+
+  <p>
+    <label>
+      <input id="show-slice" type="checkbox">
+      Show electric-field slice at z = 0
+    </label>
+    <small>Dark blue = 0 N/C · Yellow = 50 N/C and above</small>
+  </p>
+<p>
+  <label>
+    <input id="show-axes" type="checkbox">
+    Show coordinate axes
+  </label>
+</p>
+<p>
+  <label>
+    <input id="show-equipotentials" type="checkbox">
+    Show equipotential lines
+  </label>
+  <small>Cyan = 0 V · White = ±5 V and ±10 V</small>
+</p>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>

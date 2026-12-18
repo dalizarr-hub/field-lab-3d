@@ -42,6 +42,14 @@ const rightCharge = new THREE.Mesh(
 );
 rightCharge.position.set(0.8, 0, 0);
 scene.add(rightCharge);
+const lowerLeftCharge = new THREE.Mesh(charge.geometry, charge.material.clone());
+const lowerRightCharge = new THREE.Mesh(charge.geometry, charge.material.clone());
+
+lowerLeftCharge.position.set(-0.8, -0.8, 0);
+lowerRightCharge.position.set(0.8, -0.8, 0);
+lowerLeftCharge.visible = false;
+lowerRightCharge.visible = false;
+scene.add(lowerLeftCharge, lowerRightCharge);
 
 const sources = [
   {
@@ -53,7 +61,9 @@ const sources = [
     mesh: rightCharge,
     slider: document.querySelector('#charge-2'),
     readout: document.querySelector('#charge-2-value')
-  }
+  },
+  { mesh: lowerLeftCharge },
+  { mesh: lowerRightCharge }
 ];
 
 const fieldArrows = [];
@@ -106,24 +116,31 @@ if (insideChargeMarker) {
     'Probe is inside a charge marker. Move it outside to measure the field.';
   return;
 }
+  
   let ex = 0;
+  let ey = 0;
 
   for (let i = 0; i < sources.length; i++) {
     const q = chargeValues[i];
     if (q === 0) continue;
 
     const dx = x - sources[i].mesh.position.x;
-    if (Math.abs(dx) < 1e-9) {
+    const dy = -sources[i].mesh.position.y;
+    const r = Math.hypot(dx, dy);
+
+    if (r < 1e-9) {
       probeFieldValue.textContent = 'Undefined at the point charge';
       return;
     }
 
-    // 8.99 includes the conversion from nanocoulombs to coulombs.
-    ex += 8.99 * q * dx / Math.abs(dx) ** 3;
+    const factor = 8.99 * q / r ** 3;
+    ex += factor * dx;
+    ey += factor * dy;
   }
 
   probeFieldValue.textContent =
-    `|E| = ${Math.abs(ex).toFixed(2)} N/C, Ex = ${ex.toFixed(2)} N/C`;
+    `|E| = ${Math.hypot(ex, ey).toFixed(2)} N/C · ` +
+    `Ex = ${ex.toFixed(2)} · Ey = ${ey.toFixed(2)} N/C`;
 }
    const sliceToggle = document.querySelector('#show-slice');
    const equipotentialToggle = document.querySelector('#show-equipotentials');
@@ -182,7 +199,8 @@ function updateSlice(chargeValues) {
         if (q === 0) continue;
 
         const dx = x - sources[i].mesh.position.x;
-        const r = Math.hypot(dx, y);
+        const dy = y - sources[i].mesh.position.y;
+    const r = Math.hypot(dx, dy);
 
         if (r < 1e-9) {
           atCharge = true;
@@ -191,7 +209,7 @@ function updateSlice(chargeValues) {
 
         const factor = 8.99 * q / r ** 3;
         ex += factor * dx;
-        ey += factor * y;
+        ey += factor * dy;
       }
 
       // A logarithmic scale makes weak fields easier to see.
@@ -227,7 +245,9 @@ function drawEquipotentials(chargeValues) {
         const q = chargeValues[i];
         if (q === 0) continue;
 
-        const r = Math.hypot(x - sources[i].mesh.position.x, y);
+        const dx = x - sources[i].mesh.position.x;
+const dy = y - sources[i].mesh.position.y;
+const r = Math.hypot(dx, dy);
         if (r < 1e-9) return NaN;
         voltage += 8.99 * q / r;
       }
@@ -276,26 +296,207 @@ function drawEquipotentials(chargeValues) {
     sliceContext.stroke();
   }
 }
+const capacitorControls = document.querySelector('#capacitor-controls');
+const plateVoltage = document.querySelector('#plate-voltage');
+const plateGap = document.querySelector('#plate-gap');
+const plateVoltageValue = document.querySelector('#plate-voltage-value');
+const plateGapValue = document.querySelector('#plate-gap-value');
+const pointChargeControls = sources[0].slider.closest('p');
+
+const capacitor = new THREE.Group();
+capacitor.visible = false;
+scene.add(capacitor);
+
+const plateThickness = 0.08;
+const plateGeometry = new THREE.BoxGeometry(plateThickness, 2.4, 2.4);
+const leftPlate = new THREE.Mesh(
+  plateGeometry,
+  new THREE.MeshStandardMaterial({ color: 0x3399ff })
+);
+const rightPlate = new THREE.Mesh(
+  plateGeometry,
+  new THREE.MeshStandardMaterial({ color: 0xff7043 })
+);
+capacitor.add(leftPlate, rightPlate);
+
+const capacitorArrows = [];
+const rightward = new THREE.Vector3(1, 0, 0);
+
+for (const y of [-0.75, 0, 0.75]) {
+  for (const z of [-0.75, 0, 0.75]) {
+    const arrow = new THREE.ArrowHelper(
+      rightward,
+      new THREE.Vector3(0, y, z),
+      0.2,
+      0xffd166
+    );
+    capacitor.add(arrow);
+    capacitorArrows.push(arrow);
+  }
+}
+const plateContourToggle = document.querySelector('#show-plate-contours');
+const plateContourValues = document.querySelector('#plate-contour-values');
+const voltageGraph = document.querySelector('#plate-voltage-graph');
+const graphContext = voltageGraph.getContext('2d');
+
+const contourFractions = [0.2, 0.4, 0.6, 0.8];
+const contourGeometry = new THREE.BufferGeometry().setFromPoints([
+  new THREE.Vector3(0, -1.15, 0),
+  new THREE.Vector3(0, 1.15, 0)
+]);
+const contourMaterial = new THREE.LineBasicMaterial({ color: 0x43f5ff });
+
+const plateContours = contourFractions.map(() => {
+  const line = new THREE.Line(contourGeometry, contourMaterial);
+  capacitor.add(line);
+  return line;
+});
+
+function drawCapacitorOverlays(voltage, gap, probeX) {
+  const showContours = plateContourToggle.checked && voltage > 0;
+
+  plateContours.forEach((line, i) => {
+    line.visible = showContours;
+    line.position.x = gap * (0.5 - contourFractions[i]);
+  });
+
+  plateContourValues.textContent = showContours
+    ? contourFractions.map(fraction => (fraction * voltage).toFixed(1)).join(', ') + ' V'
+    : '';
+
+  // Give every setting the same voltage scale so slopes are comparable.
+  const ctx = graphContext;
+  const left = 48;
+  const right = 340;
+  const top = 22;
+  const bottom = 125;
+  const xPixels = (right - left) / 2; // The horizontal scale spans 2 meters.
+  const plotX = x => (left + right) / 2 + x * xPixels;
+  const plotY = value => bottom - (value / 20) * (bottom - top);
+
+  ctx.clearRect(0, 0, voltageGraph.width, voltageGraph.height);
+  ctx.fillStyle = '#101820';
+  ctx.fillRect(0, 0, voltageGraph.width, voltageGraph.height);
+
+  ctx.strokeStyle = '#95a6b8';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(left, top);
+  ctx.lineTo(left, bottom);
+  ctx.lineTo(right, bottom);
+  ctx.stroke();
+
+  ctx.fillStyle = '#dbe6f0';
+  ctx.font = '12px sans-serif';
+  ctx.fillText('20 V', 12, top + 4);
+  ctx.fillText('0 V', 18, bottom + 4);
+  ctx.fillText('−1', left - 6, bottom + 16);
+  ctx.fillText('0', plotX(0) - 3, bottom + 16);
+  ctx.fillText('+1', right - 9, bottom + 16);
+  ctx.fillText('Probe position x (m)', 140, 160);
+
+  ctx.strokeStyle = '#43f5ff';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(plotX(-gap / 2), plotY(voltage));
+  ctx.lineTo(plotX(gap / 2), plotY(0));
+  ctx.stroke();
+
+  if (Math.abs(probeX) < gap / 2) {
+    const probeVoltage = voltage * (0.5 - probeX / gap);
+    ctx.fillStyle = '#7dff9b';
+    ctx.beginPath();
+    ctx.arc(plotX(probeX), plotY(probeVoltage), 4, 0, 2 * Math.PI);
+    ctx.fill();
+  }
+}
+function updateCapacitor() {
+  const voltage = Number(plateVoltage.value);
+  const gap = Number(plateGap.value);
+  const field = voltage / gap;
+
+  plateVoltageValue.textContent = voltage.toFixed(0);
+  plateGapValue.textContent = gap.toFixed(2);
+
+  // The gap is measured between the inner faces of the plates.
+  leftPlate.position.x = -(gap + plateThickness) / 2;
+  rightPlate.position.x = (gap + plateThickness) / 2;
+
+  const arrowLength = Math.min(field * 0.025, gap * 0.7);
+  for (const arrow of capacitorArrows) {
+    arrow.visible = field > 0;
+    if (!arrow.visible) continue;
+
+    arrow.position.x = -arrowLength / 2;
+    arrow.setLength(arrowLength, arrowLength * 0.3, arrowLength * 0.2);
+  }
+
+  const x = Number(probeSlider.value);
+  drawCapacitorOverlays(voltage, gap, x);
+  probe.position.set(x, 0, 0);
+  probePositionValue.textContent = x.toFixed(2);
+  probe.visible = Math.abs(x) < gap / 2;
+
+  if (!probe.visible) {
+    probeFieldValue.textContent = 'Move the probe between the plates.';
+    return;
+  }
+
+  // Potential drops linearly from the left plate to the grounded right plate.
+  const potential = voltage * (0.5 - x / gap);
+  probeFieldValue.textContent =
+    `Ex = ${field.toFixed(2)} N/C · V = ${potential.toFixed(2)} V`;
+}
   function updateField() {
 const mode = document.querySelector('#field-mode').value;
-  const isPoint = mode === 'point';
-  const leftValue = Number(sources[0].slider.value);
-  const rightValue =
-    mode === 'two' ? Number(sources[1].slider.value) :
-    mode === 'dipole' ? -leftValue : 0;
-  const chargeValues = [leftValue, rightValue];
+  const isCapacitor = mode === 'capacitor';
 
-  charge.position.x = isPoint ? 0 : -0.8;
+  capacitor.visible = isCapacitor;
+  capacitorControls.hidden = !isCapacitor;
+  pointChargeControls.hidden = isCapacitor;
+  charge.visible = !isCapacitor;
+  sliceToggle.disabled = isCapacitor;
+  equipotentialToggle.disabled = isCapacitor;
+
+  if (isCapacitor) {
+    rightCharge.visible = false;
+        lowerLeftCharge.visible = false;
+    lowerRightCharge.visible = false;
+    document.querySelector('#right-charge-controls').hidden = true;
+    fieldSlice.visible = false;
+
+    for (const { arrow } of fieldArrows) {
+      arrow.visible = false;
+    }
+
+    updateCapacitor();
+    return;
+  }
+  const isPoint = mode === 'point';
+  const isQuadrupole = mode === 'quadrupole';
+  const q = Number(sources[0].slider.value);
+  const rightValue = mode === 'two' ? Number(sources[1].slider.value) : -q;
+
+  const chargeValues = isQuadrupole
+    ? [q, -q, -q, q]
+    : [q, isPoint ? 0 : rightValue, 0, 0];
+
+  const upperY = isQuadrupole ? 0.8 : 0;
+  charge.position.set(isPoint ? 0 : -0.8, upperY, 0);
+  rightCharge.position.set(0.8, upperY, 0);
   rightCharge.visible = !isPoint;
+  lowerLeftCharge.visible = isQuadrupole;
+  lowerRightCharge.visible = isQuadrupole;
+
   document.querySelector('#right-charge-controls').hidden = mode !== 'two';
   document.querySelector('label[for="charge"]').textContent =
-    isPoint ? 'Charge (nC)' : 'Left charge (nC)';
+    isQuadrupole ? 'Top-left charge (nC)' : isPoint ? 'Charge (nC)' : 'Left charge (nC)';
 
   sources.forEach(({ mesh, readout }, i) => {
-    const q = chargeValues[i];
-    readout.textContent = q.toFixed(1);
+    const value = chargeValues[i];
+    if (readout) readout.textContent = value.toFixed(1);
     mesh.material.color.setHex(
-      q === 0 ? 0x888888 : q > 0 ? 0x3399ff : 0xff7043
+      value === 0 ? 0x888888 : value > 0 ? 0x3399ff : 0xff7043
     );
   });
 
@@ -326,12 +527,15 @@ const mode = document.querySelector('#field-mode').value;
 }
 
 for (const { slider } of sources) {
-  slider.addEventListener('input', updateField);
+    slider?.addEventListener('input', updateField);
 }
 document.querySelector('#field-mode').addEventListener('change', updateField);
 probeSlider.addEventListener('input', updateField);
 sliceToggle.addEventListener('change', updateField);
 equipotentialToggle.addEventListener('change', updateField);
+plateVoltage.addEventListener('input', updateField);
+plateGap.addEventListener('input', updateField);
+plateContourToggle.addEventListener('change', updateField);
 updateField();
 
 const controls = new OrbitControls(camera, renderer.domElement);

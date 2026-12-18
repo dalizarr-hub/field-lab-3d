@@ -13,6 +13,8 @@
       <option value="point">Point charge</option>
       <option value="dipole">Dipole</option>
       <option value="two">Two charges</option>
+      <option value="quadrupole">Square quadrupole</option>
+      <option value="capacitor">Ideal parallel plates</option>
     </select>
   </p>
 
@@ -56,6 +58,31 @@
   </label>
   <small>Cyan = 0 V · White = ±5 V and ±10 V</small>
 </p>
+<div id="capacitor-controls" hidden>
+  <p>
+    <label for="plate-voltage">Left plate voltage (V)</label>
+    <input id="plate-voltage" type="range" min="0" max="20" step="1" value="10">
+    <output id="plate-voltage-value" for="plate-voltage">10</output>
+  </p>
+  <p>
+    <label for="plate-gap">Plate spacing (m)</label>
+    <input id="plate-gap" type="range" min="0.5" max="2" step="0.05" value="1">
+    <output id="plate-gap-value" for="plate-gap">1.00</output>
+  </p>
+  <p>The red plate is grounded at 0 V. The ideal model ignores fringing.</p>
+  <p>
+  <label>
+    <input id="show-plate-contours" type="checkbox" checked>
+    Show capacitor equipotential lines
+  </label>
+  <output id="plate-contour-values"></output>
+</p>
+
+<canvas id="plate-voltage-graph" width="360" height="170"
+  style="max-width: 100%; height: auto;"
+  role="img" aria-label="Voltage versus probe position between the plates">
+</canvas>
+</div>
   <script type="module" src="./main.js"></script>
 </body>
 </html>
